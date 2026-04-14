@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Face Puzzle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    <!-- MediaPipe -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Segoe UI', sans-serif; }
+        .font-tech { font-family: 'Orbitron', sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; object-fit: cover; }
+        .hidden { display: none !important; }
+
+        .mode-card { transition: all 0.3s ease; cursor: pointer; }
+        .mode-card-single { border-color: rgba(0, 255, 255, 0.4); }
+        .mode-card-single:hover, .mode-card-single.selected {
+            background-color: rgba(0, 255, 255, 0.1);
+            border-color: #00FFFF;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+        }
+        .mode-card-multi { border-color: rgba(255, 0, 255, 0.4); }
+        .mode-card-multi:hover, .mode-card-multi.selected {
+            background-color: rgba(255, 0, 255, 0.1);
+            border-color: #FF00FF;
+            box-shadow: 0 0 15px rgba(255, 0, 255, 0.3);
+        }
+
+        .btn-glow {
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn-glow:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(255, 255, 255, 1);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Main Menu -->
+    <div id="ui-layer" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#050505]/90 backdrop-blur-sm transition-opacity duration-500">
+
+        <h1 class="text-5xl md:text-6xl font-tech font-black tracking-widest uppercase mb-12 drop-shadow-lg text-center">
+            <span class="text-cyan-400 drop-shadow-[0_0_10px_rgba(0,255,255,0.8)]">YOUR FACE</span><br/>
+            <span class="text-pink-500 drop-shadow-[0_0_10px_rgba(255,0,255,0.8)]">PUZZLE</span>
+        </h1>
+
+        <!-- Mode Cards -->
+        <div class="flex flex-col md:flex-row gap-6 mb-10">
+            <div id="card-single" class="mode-card mode-card-single border-2 rounded-xl p-6 w-64 md:w-72 flex flex-col items-center text-center">
+                <span class="font-tech font-bold text-lg text-cyan-400 mb-2">SINGLE PLAYER</span>
+                <p class="text-gray-400 text-sm">Play solo!<br>Solve your face puzzle as fast as you can.</p>
+            </div>
+            <div id="card-multi" class="mode-card mode-card-multi border-2 rounded-xl p-6 w-64 md:w-72 flex flex-col items-center text-center">
+                <span class="font-tech font-bold text-lg text-pink-500 mb-2">MULTIPLAYER</span>
+                <p class="text-gray-400 text-sm">Two is more fun!<br>Whoever finishes first wins.</p>
+            </div>
+        </div>
+
+        <!-- Rules -->
+        <div class="text-center mb-10">
+            <p class="font-tech font-bold text-white mb-2 tracking-widest">HOW TO PLAY:</p>
+            <p class="text-gray-300 text-sm md:text-base max-w-md mx-auto">
+                Use your hands to take a snapshot of your face.<br>
+                Then solve the puzzle by pinching your fingers!
+            </p>
+        </div>
+
+        <!-- Buttons -->
+        <div class="flex flex-col gap-4 items-center">
+            <button id="btn-start-cam" class="font-tech bg-white text-black font-extrabold text-lg px-12 py-3 rounded-full btn-glow w-72">
+                TURN ON CAMERA
+            </button>
+            <button id="btn-start-game" class="font-tech bg-gray-700 text-gray-400 font-extrabold text-lg px-12 py-3 rounded-full transition-all duration-300 w-72 cursor-not-allowed" disabled>
+                START GAME
+            </button>
+        </div>
+
+        <!-- Footer -->
+        <div class="absolute bottom-6 flex flex-col items-center text-xs md:text-sm text-gray-500 font-tech tracking-wide">
+            <p>Made by <span class="text-white">Your Name Here</span></p>
+            <p>IG: <a href="#" class="text-cyan-400 hover:text-cyan-300 drop-shadow-[0_0_5px_rgba(0,255,255,0.8)]">@yourhandle</a></p>
+        </div>
+
+    </div>
+
+    <!-- Win Screen -->
+    <div id="win-screen" class="hidden absolute inset-0 z-[60] flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm transition-opacity duration-500 px-4">
+        <div id="win-card" class="flex flex-col items-center justify-center p-8 md:p-10 border-2 bg-[#0a0a0f]/90 backdrop-blur-md rounded-2xl transition-all max-w-lg w-full shadow-lg">
+            <h2 id="win-title" class="font-tech text-4xl md:text-5xl font-black mb-6 tracking-wider uppercase text-center"></h2>
+            <div class="p-2 border border-gray-600 bg-black rounded-lg mb-6 shadow-inner">
+                <img id="win-image" class="w-56 h-56 md:w-72 md:h-72 object-cover rounded" alt="Puzzle Complete" />
+            </div>
+            <p id="win-time" class="font-tech text-2xl md:text-3xl font-bold mb-8 text-white drop-shadow-[0_0_5px_rgba(255,255,255,0.8)]"></p>
+            <button id="btn-play-again" class="font-tech bg-white text-black font-extrabold text-lg md:text-xl px-10 py-3 rounded-full btn-glow w-full max-w-xs hover:bg-gray-200">
+                PLAY AGAIN
+            </button>
+        </div>
+    </div>
+
+    <!-- Video & Canvas -->
+    <video id="webcam" autoplay playsinline class="hidden"></video>
+    <canvas id="game-canvas"></canvas>
+
+    <script>
+        // --- GAME CONFIG ---
+        const PINCH_THRESHOLD = 60;
+        const HAND_CONNECTIONS = [
+            [0,1],[1,2],[2,3],[3,4],
+            [0,5],[5,6],[6,7],[7,8],
+            [5,9],[9,10],[10,11],[11,12],
+            [9,13],[13,14],[14,15],[15,16],
+            [13,17],[0,17],[17,18],[18,19],[19,20]
+        ];
+
+        const COLOR_P1 = "#00FFFF";
+        const COLOR_P2 = "#FF00FF";
+
+        // --- DOM ---
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('game-canvas');
+        const ctx = canvasElement.getContext('2d', { willReadFrequently: true });
+
+        const uiLayer = document.getElementById('ui-layer');
+        const winScreen = document.getElementById('win-screen');
+        const cardSingle = document.getElementById('card-single');
+        const cardMulti = document.getElementById('card-multi');
+        const btnStartCam = document.getElementById('btn-start-cam');
+        const btnStartGame = document.getElementById('btn-start-game');
+        const winTitle = document.getElementById('win-title');
+        const winCard = document.getElementById('win-card');
+        const winImage = document.getElementById('win-image');
+        const winTime = document.getElementById('win-time');
+        const btnPlayAgain = document.getElementById('btn-play-again');
+
+        // --- STATE ---
+        let selectedMode = null;
+        let isCameraOn = false;
+        let isPlaying = false;
+        let players = [];
+        let globalWinner = null;
+
+        function resizeCanvas() {
+            canvasElement.width = window.innerWidth;
+            canvasElement.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- MENU UI ---
+        function updateMenuUI() {
+            if (selectedMode === 'single') {
+                cardSingle.classList.add('selected');
+                cardMulti.classList.remove('selected');
+            } else if (selectedMode === 'multi') {
+                cardMulti.classList.add('selected');
+                cardSingle.classList.remove('selected');
+            } else {
+                cardSingle.classList.remove('selected');
+                cardMulti.classList.remove('selected');
+            }
+
+            if (isCameraOn && selectedMode) {
+                btnStartGame.classList.remove('bg-gray-700', 'text-gray-400', 'cursor-not-allowed');
+                btnStartGame.classList.add('bg-white', 'text-black', 'btn-glow', 'cursor-pointer');
+                btnStartGame.disabled = false;
+            } else {
+                btnStartGame.classList.add('bg-gray-700', 'text-gray-400', 'cursor-not-allowed');
+                btnStartGame.classList.remove('bg-white', 'text-black', 'btn-glow', 'cursor-pointer');
+                btnStartGame.disabled = true;
+            }
+        }
+
+        cardSingle.addEventListener('click', () => { selectedMode = 'single'; updateMenuUI(); });
+        cardMulti.addEventListener('click', () => { selectedMode = 'multi'; updateMenuUI(); });
+
+        btnStartCam.addEventListener('click', () => {
+            if (!isCameraOn) {
+                btnStartCam.innerText = "LOADING CAMERA...";
+                btnStartCam.classList.remove('btn-glow');
+                btnStartCam.disabled = true;
+                camera.start();
+            }
+        });
+
+        function cameraReady() {
+            if (!isCameraOn) {
+                isCameraOn = true;
+                btnStartCam.innerText = "CAMERA ACTIVE";
+                btnStartCam.classList.remove('bg-white', 'text-black');
+                btnStartCam.classList.add('bg-transparent', 'text-cyan-400', 'border', 'border-cyan-400');
+                btnStartCam.disabled = true;
+                updateMenuUI();
+            }
+        }
+
+        btnStartGame.addEventListener('click', () => {
+            if (isCameraOn && selectedMode) {
+                uiLayer.classList.add('hidden');
+                players = [];
+                if (selectedMode === 'single') {
+                    players.push(new Player(1, { x: 0, y: 0, w: canvasElement.width, h: canvasElement.height }, COLOR_P1));
+                } else {
+                    let halfW = canvasElement.width / 2;
+                    players.push(new Player(1, { x: 0, y: 0, w: halfW, h: canvasElement.height }, COLOR_P1));
+                    players.push(new Player(2, { x: halfW, y: 0, w: halfW, h: canvasElement.height }, COLOR_P2));
+                }
+                globalWinner = null;
+                isPlaying = true;
+            }
+        });
+
+        btnPlayAgain.addEventListener('click', () => {
+            winScreen.classList.add('hidden');
+            uiLayer.classList.remove('hidden');
+            selectedMode = null;
+            isPlaying = false;
+            players = [];
+            globalWinner = null;
+            updateMenuUI();
+        });
+
+        // --- WIN SCREEN ---
+        function triggerWinScreen(winnerPlayer) {
+            isPlaying = false;
+
+            let tempCanvas = document.createElement('canvas');
+            tempCanvas.width = winnerPlayer.box.w;
+            tempCanvas.height = winnerPlayer.box.h;
+            let tctx = tempCanvas.getContext('2d');
+
+            winnerPlayer.pieces.forEach(p => {
+                tctx.drawImage(p.image, p.drawX - winnerPlayer.box.x, p.drawY - winnerPlayer.box.y);
+            });
+
+            winImage.src = tempCanvas.toDataURL('image/png');
+            winTime.innerText = `TIME: ${winnerPlayer.formatTime(winnerPlayer.elapsedTime)}`;
+
+            if (selectedMode === 'multi') {
+                winTitle.innerText = `PLAYER ${winnerPlayer.id} WINS!`;
+                winTitle.style.color = winnerPlayer.color;
+                winTitle.style.textShadow = `0 0 15px ${winnerPlayer.color}`;
+                winCard.style.borderColor = winnerPlayer.color;
+                winCard.style.boxShadow = `0 0 30px ${winnerPlayer.color}66`;
+            } else {
+                winTitle.innerText = `COMPLETED!`;
+                winTitle.style.color = COLOR_P1;
+                winTitle.style.textShadow = `0 0 15px ${COLOR_P1}`;
+                winCard.style.borderColor = COLOR_P1;
+                winCard.style.boxShadow = `0 0 30px ${COLOR_P1}66`;
+            }
+
+            winScreen.classList.remove('hidden');
+        }
+
+        // --- PLAYER CLASS ---
+        class Player {
+            constructor(id, bounds, color) {
+                this.id = id;
+                this.bounds = bounds;
+                this.color = color;
+                this.state = 'CALIBRATING';
+                this.box = null;
+                this.pieces = [];
+                this.slots = [];
+                this.heldPieceIndex = -1;
+                this.startTime = null;
+                this.elapsedTime = 0;
+                this.intervalId = null;
+                this.isPinching = false;
+            }
+
+            update(handsData) {
+                if (this.state === 'CALIBRATING') {
+                    this.handleCalibration(handsData);
+                } else if (this.state === 'WAITING') {
+                    this.drawWaiting();
+                } else if (this.state === 'PLAYING') {
+                    this.handleGameplay(handsData);
+                } else if (this.state === 'LOSE') {
+                    this.drawWaiting(true);
+                }
+            }
+
+            handleCalibration(handsData) {
+                ctx.save();
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.font = "bold 28px 'Orbitron', sans-serif";
+                ctx.textAlign = "center";
+                let msgX = this.bounds.x + this.bounds.w / 2;
+                ctx.fillText(`PLAYER ${this.id}: Raise Both Hands`, msgX, 60);
+
+                ctx.font = "20px 'Segoe UI', sans-serif";
+                ctx.shadowBlur = 5;
+                ctx.fillText(`Spread your index finger & thumb to make a box.`, msgX, 95);
+                ctx.fillText(`Pinch both hands together to take a photo!`, msgX, 125);
+                ctx.restore();
+
+                if (handsData.length >= 2) {
+                    let hA = handsData[0];
+                    let hB = handsData[1];
+
+                    let leftHand = hA[0].x < hB[0].x ? hA : hB;
+                    let rightHand = hA[0].x < hB[0].x ? hB : hA;
+
+                    let pLeftThumb = leftHand[4];
+                    let pRightIndex = rightHand[8];
+
+                    let left = Math.min(pLeftThumb.x, pRightIndex.x);
+                    let right = Math.max(pLeftThumb.x, pRightIndex.x);
+                    let top = Math.min(pLeftThumb.y, pRightIndex.y);
+                    let bottom = Math.max(pLeftThumb.y, pRightIndex.y);
+
+                    let w = right - left;
+                    let h = bottom - top;
+
+                    if (w > 50 && h > 50) {
+                        this.box = { x: left, y: top, w: w, h: h };
+
+                        ctx.save();
+                        ctx.strokeStyle = "white";
+                        ctx.shadowColor = "white";
+                        ctx.shadowBlur = 15;
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(this.box.x, this.box.y, this.box.w, this.box.h);
+                        ctx.restore();
+
+                        let pinchLeft = this.getDistance(leftHand[4], leftHand[8]) < PINCH_THRESHOLD;
+                        let pinchRight = this.getDistance(rightHand[4], rightHand[8]) < PINCH_THRESHOLD;
+
+                        if (pinchLeft) {
+                            ctx.save();
+                            ctx.strokeStyle = "white";
+                            ctx.shadowColor = "white";
+                            ctx.shadowBlur = 20;
+                            ctx.lineWidth = 6;
+                            ctx.beginPath();
+                            ctx.moveTo(leftHand[4].x, leftHand[4].y);
+                            ctx.lineTo(leftHand[8].x, leftHand[8].y);
+                            ctx.stroke();
+                            ctx.restore();
+                        }
+
+                        if (pinchRight) {
+                            ctx.save();
+                            ctx.strokeStyle = "white";
+                            ctx.shadowColor = "white";
+                            ctx.shadowBlur = 20;
+                            ctx.lineWidth = 6;
+                            ctx.beginPath();
+                            ctx.moveTo(rightHand[4].x, rightHand[4].y);
+                            ctx.lineTo(rightHand[8].x, rightHand[8].y);
+                            ctx.stroke();
+                            ctx.restore();
+                        }
+
+                        if (pinchLeft && pinchRight) {
+                            this.capturePuzzle();
+                        }
+                    }
+                }
+            }
+
+            capturePuzzle() {
+                let imageData = ctx.getImageData(this.box.x, this.box.y, this.box.w, this.box.h);
+                let tempCanvas = document.createElement('canvas');
+                tempCanvas.width = this.box.w;
+                tempCanvas.height = this.box.h;
+                tempCanvas.getContext('2d').putImageData(imageData, 0, 0);
+
+                let pieceW = this.box.w / 3;
+                let pieceH = this.box.h / 3;
+
+                this.pieces = [];
+                this.slots = [];
+
+                for (let i = 0; i < 9; i++) {
+                    let row = Math.floor(i / 3);
+                    let col = i % 3;
+
+                    let pX = this.box.x + col * pieceW;
+                    let pY = this.box.y + row * pieceH;
+
+                    this.slots.push({ x: pX, y: pY, w: pieceW, h: pieceH });
+
+                    let pieceCanvas = document.createElement('canvas');
+                    pieceCanvas.width = pieceW;
+                    pieceCanvas.height = pieceH;
+                    pieceCanvas.getContext('2d').drawImage(tempCanvas, col * pieceW, row * pieceH, pieceW, pieceH, 0, 0, pieceW, pieceH);
+
+                    this.pieces.push({
+                        image: pieceCanvas,
+                        slotIndex: i,
+                        drawX: pX,
+                        drawY: pY,
+                        w: pieceW,
+                        h: pieceH,
+                        isHeld: false
+                    });
+                }
+
+                // Shuffle pieces
+                for (let i = this.pieces.length - 1; i > 0; i--) {
+                    let j = Math.floor(Math.random() * (i + 1));
+                    // Swap drawX/drawY (positions on screen)
+                    let tmpX = this.pieces[i].drawX;
+                    let tmpY = this.pieces[i].drawY;
+                    this.pieces[i].drawX = this.pieces[j].drawX;
+                    this.pieces[i].drawY = this.pieces[j].drawY;
+                    this.pieces[j].drawX = tmpX;
+                    this.pieces[j].drawY = tmpY;
+                }
+
+                this.state = 'PLAYING';
+                this.startTime = Date.now();
+                this.intervalId = setInterval(() => {
+                    if (this.state === 'PLAYING') {
+                        this.elapsedTime = Date.now() - this.startTime;
+                    }
+                }, 100);
+            }
+
+            handleGameplay(handsData) {
+                this.drawPuzzle();
+                this.drawTimer();
+
+                // Only use one hand for gameplay
+                if (handsData.length > 0) {
+                    let hand = handsData[0];
+                    let indexTip = hand[8];
+                    let thumbTip = hand[4];
+                    let pinching = this.getDistance(indexTip, thumbTip) < PINCH_THRESHOLD;
+                    let midX = (indexTip.x + thumbTip.x) / 2;
+                    let midY = (indexTip.y + thumbTip.y) / 2;
+
+                    this.drawHandSkeleton(hand, this.color);
+                    this.drawCursor(midX, midY, pinching, this.color);
+
+                    if (pinching && !this.isPinching) {
+                        // Pick up piece
+                        this.isPinching = true;
+                        for (let i = this.pieces.length - 1; i >= 0; i--) {
+                            let p = this.pieces[i];
+                            if (midX > p.drawX && midX < p.drawX + p.w && midY > p.drawY && midY < p.drawY + p.h) {
+                                this.heldPieceIndex = i;
+                                p.isHeld = true;
+                                break;
+                            }
+                        }
+                    } else if (!pinching && this.isPinching) {
+                        // Drop piece
+                        this.isPinching = false;
+                        if (this.heldPieceIndex !== -1) {
+                            let held = this.pieces[this.heldPieceIndex];
+                            held.isHeld = false;
+
+                            // Check if near a slot
+                            let snapped = false;
+                            for (let s = 0; s < this.slots.length; s++) {
+                                let slot = this.slots[s];
+                                let dist = this.getDistance({ x: held.drawX + held.w / 2, y: held.drawY + held.h / 2 }, { x: slot.x + slot.w / 2, y: slot.y + slot.h / 2 });
+                                if (dist < 60) {
+                                    // Check if another piece is already at this slot
+                                    let occupant = this.pieces.find((p, idx) => idx !== this.heldPieceIndex && p.drawX === slot.x && p.drawY === slot.y);
+                                    if (occupant) {
+                                        // Swap with occupant
+                                        occupant.drawX = held.drawX;
+                                        occupant.drawY = held.drawY;
+                                    }
+                                    held.drawX = slot.x;
+                                    held.drawY = slot.y;
+                                    snapped = true;
+                                    break;
+                                }
+                            }
+                            this.heldPieceIndex = -1;
+                            this.checkWin();
+                        }
+                    }
+
+                    // Drag held piece
+                    if (this.isPinching && this.heldPieceIndex !== -1) {
+                        let p = this.pieces[this.heldPieceIndex];
+                        p.drawX = midX - p.w / 2;
+                        p.drawY = midY - p.h / 2;
+                    }
+                }
+            }
+
+            drawPuzzle() {
+                // Draw slot outlines
+                this.slots.forEach((slot, i) => {
+                    ctx.save();
+                    ctx.strokeStyle = this.color + '55';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(slot.x, slot.y, slot.w, slot.h);
+                    ctx.restore();
+                });
+
+                // Draw pieces (held piece on top)
+                let heldPiece = null;
+                this.pieces.forEach((p, i) => {
+                    if (p.isHeld) { heldPiece = p; return; }
+                    ctx.save();
+                    ctx.drawImage(p.image, p.drawX, p.drawY, p.w, p.h);
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(p.drawX, p.drawY, p.w, p.h);
+                    ctx.restore();
+                });
+
+                if (heldPiece) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.85;
+                    ctx.shadowColor = this.color;
+                    ctx.shadowBlur = 20;
+                    ctx.drawImage(heldPiece.image, heldPiece.drawX, heldPiece.drawY, heldPiece.w, heldPiece.h);
+                    ctx.strokeStyle = this.color;
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(heldPiece.drawX, heldPiece.drawY, heldPiece.w, heldPiece.h);
+                    ctx.restore();
+                }
+            }
+
+            drawTimer() {
+                ctx.save();
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 8;
+                ctx.font = "bold 22px 'Orbitron', sans-serif";
+                ctx.textAlign = "left";
+                ctx.fillText(`P${this.id} ⏱ ${this.formatTime(this.elapsedTime)}`, this.bounds.x + 16, canvasElement.height - 20);
+                ctx.restore();
+            }
+
+            drawWaiting(frozen = false) {
+                ctx.save();
+                ctx.fillStyle = frozen ? 'rgba(255,0,0,0.15)' : 'rgba(0,0,0,0.4)';
+                ctx.fillRect(this.bounds.x, this.bounds.y, this.bounds.w, this.bounds.h);
+                ctx.fillStyle = frozen ? '#FF4444' : this.color;
+                ctx.font = "bold 32px 'Orbitron', sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText(frozen ? 'YOU LOSE' : 'WAITING...', this.bounds.x + this.bounds.w / 2, this.bounds.h / 2);
+                ctx.restore();
+            }
+
+            checkWin() {
+                let solved = this.pieces.every((p, i) => {
+                    let slot = this.slots[p.slotIndex];
+                    return Math.abs(p.drawX - slot.x) < 5 && Math.abs(p.drawY - slot.y) < 5;
+                });
+
+                if (solved) {
+                    clearInterval(this.intervalId);
+                    this.state = 'SOLVED';
+
+                    if (!globalWinner) {
+                        globalWinner = this;
+                        triggerWinScreen(this);
+
+                        // In multiplayer, mark other player as loser
+                        players.forEach(pl => {
+                            if (pl.id !== this.id) pl.state = 'LOSE';
+                        });
+                    }
+                }
+            }
+
+            drawHandSkeleton(landmarks, color) {
+                ctx.save();
+                ctx.strokeStyle = color + 'AA';
+                ctx.lineWidth = 2;
+                HAND_CONNECTIONS.forEach(([a, b]) => {
+                    ctx.beginPath();
+                    ctx.moveTo(landmarks[a].x, landmarks[a].y);
+                    ctx.lineTo(landmarks[b].x, landmarks[b].y);
+                    ctx.stroke();
+                });
+                landmarks.forEach(lm => {
+                    ctx.beginPath();
+                    ctx.arc(lm.x, lm.y, 5, 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                });
+                ctx.restore();
+            }
+
+            drawCursor(x, y, isPinching, color) {
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.shadowColor = color;
+                ctx.shadowBlur = isPinching ? 20 : 8;
+                ctx.lineWidth = isPinching ? 3 : 2;
+                ctx.beginPath();
+                ctx.arc(x, y, isPinching ? 18 : 12, 0, Math.PI * 2);
+                ctx.stroke();
+                if (isPinching) {
+                    ctx.fillStyle = color + '44';
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            getDistance(a, b) {
+                return Math.hypot(a.x - b.x, a.y - b.y);
+            }
+
+            formatTime(ms) {
+                let s = Math.floor(ms / 1000);
+                let m = Math.floor(s / 60);
+                s = s % 60;
+                return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+        }
+
+        // --- MEDIAPIPE HANDS ---
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 4,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults((results) => {
+            cameraReady();
+
+            // Draw mirrored video
+            ctx.save();
+            ctx.translate(canvasElement.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+            ctx.restore();
+
+            // Draw divider in multiplayer
+            if (isPlaying && selectedMode === 'multi') {
+                ctx.save();
+                ctx.strokeStyle = '#ffffff33';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([10, 10]);
+                ctx.beginPath();
+                ctx.moveTo(canvasElement.width / 2, 0);
+                ctx.lineTo(canvasElement.width / 2, canvasElement.height);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            if (!isPlaying) return;
+
+            // Split landmarks by player area
+            let rawLandmarks = results.multiHandLandmarks || [];
+
+            // Scale landmarks to canvas
+            let scaledHands = rawLandmarks.map(hand =>
+                hand.map(lm => ({
+                    x: (1 - lm.x) * canvasElement.width,
+                    y: lm.y * canvasElement.height
+                }))
+            );
+
+            players.forEach(player => {
+                // Filter hands that belong to this player's area
+                let playerHands = scaledHands.filter(hand => {
+                    let wristX = hand[0].x;
+                    return wristX >= player.bounds.x && wristX < player.bounds.x + player.bounds.w;
+                });
+                player.update(playerHands);
+            });
+        });
+
+        // --- CAMERA ---
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({ image: videoElement });
+            },
+            width: 1280,
+            height: 720
+        });
+    </script>
+</body>
+</html>
